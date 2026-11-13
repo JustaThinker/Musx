@@ -27,7 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.padding
+import androidx.compose.foundation.layout.padding
 import com.musx.player.data.model.Song
 import com.musx.player.data.model.FontOption
 import com.musx.player.data.model.PlayerStyle
@@ -58,6 +58,7 @@ fun AppUi(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val hazeState = remember { HazeState() }
+    val scrollConnection = rememberFloatingTabBarScrollConnection()
 
     val themeMode by preferencesRepository.themeMode.collectAsStateWithLifecycle()
     val accentColor by preferencesRepository.accentColor.collectAsStateWithLifecycle()
@@ -130,10 +131,11 @@ fun AppUi(
                 .background(MusxTheme.colors.background)
                 .statusBarsPadding()
         ) {
-            // Main Content Area with Haze blur provider
+            // Main Content Area with Haze blur provider & nested scroll connection
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .nestedScroll(scrollConnection)
                     .then(if (activeHaze != null) Modifier.haze(state = activeHaze) else Modifier)
             ) {
                 when (selectedTab) {
@@ -244,35 +246,28 @@ fun AppUi(
                 }
             }
 
-            // Floating Navigation & Frosted Mini Player Dock (pinned to bottom)
-            Column(
+            // SonicSpace iOS 26 Floating Navigation Bar & Docked Mini Player
+            AppFloatingNavBar(
+                selectedTab = selectedTab,
+                onTabSelected = { selectedTab = it },
+                scrollConnection = scrollConnection,
+                showPlayerAccessory = !isNowPlayingExpanded && playbackState.currentSong != null,
+                currentSong = playbackState.currentSong,
+                isPlaying = playbackState.isPlaying,
+                isBuffering = playbackState.isBuffering,
+                progress = playbackState.progress,
+                onPlayPauseClick = { playerManager.playPause() },
+                onSkipNextClick = { playerManager.skipNext() },
+                onSkipPreviousClick = { playerManager.skipPrevious() },
+                onAccessoryClick = { isNowPlayingExpanded = true },
+                hazeState = activeHaze,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                val currentSong = playbackState.currentSong
-                if (currentSong != null && !isNowPlayingExpanded) {
-                    MiniPlayer(
-                        song = currentSong,
-                        isPlaying = playbackState.isPlaying,
-                        isBuffering = playbackState.isBuffering,
-                        progress = playbackState.progress,
-                        hazeState = activeHaze,
-                        onPlayPauseClick = { playerManager.playPause() },
-                        onSkipNextClick = { playerManager.skipNext() },
-                        onClick = { isNowPlayingExpanded = true }
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-
-                FloatingBottomBar(
-                    selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it },
-                    hazeState = activeHaze
-                )
-            }
+                    .padding(horizontal = 16.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 6.dp)
+            )
 
             // BitChord Apple Music Now Playing Screen (Smooth Slide-Up Overlay)
             AnimatedVisibility(
