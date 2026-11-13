@@ -1,41 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="390" viewBox="0 0 840 390">
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430" viewBox="0 0 900 430">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#18181c"/><stop offset="1" stop-color="#09090b"/></linearGradient>
-    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#29292f"/><stop offset="1" stop-color="#19191e"/></linearGradient>
-    <filter id="shadow" x="-20%" y="-40%" width="140%" height="190%"><feDropShadow dx="0" dy="9" stdDeviation="12" flood-color="#000" flood-opacity=".3"/></filter>
+    <linearGradient id="mint" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7aefaa"/><stop offset="1" stop-color="#47ce82"/></linearGradient>
   </defs>
-  <rect width="840" height="390" rx="24" fill="url(#bg)"/>
-  <text x="48" y="55" fill="#f6f6f7" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="650">APPLE-STYLE · SOLID ICON SET</text>
-  <text x="48" y="82" fill="#8b8b93" font-family="Inter,Arial,sans-serif" font-size="11" letter-spacing="1.2">FILLED GLYPHS · CONSISTENT 28 PX OPTICAL SIZE · NO OUTLINE ICONS</text>
-  <g filter="url(#shadow)"><rect x="40" y="116" width="760" height="190" rx="32" fill="url(#bar)" stroke="#ffffff" stroke-opacity=".1"/></g>
-
-  <!-- Home: filled rounded house silhouette, selected tint -->
-  <path d="M124 186.5 160 155l36 31.5v44a3.5 3.5 0 0 1-3.5 3.5h-23v-24h-19v24h-23a3.5 3.5 0 0 1-3.5-3.5z" fill="#62df91"/>
-  <text x="160" y="270" text-anchor="middle" fill="#75e5a0" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="550">Home</text>
-
-  <!-- Library: solid stacked album covers; small disc cutout is the only counter -->
-  <g fill="#bfc0c7">
-    <rect x="317" y="154" width="39" height="49" rx="5"/>
-    <rect x="324" y="162" width="39" height="49" rx="5"/>
-    <rect x="331" y="170" width="39" height="49" rx="5"/>
-    <circle cx="350.5" cy="194.5" r="9" fill="#202025"/>
-    <circle cx="350.5" cy="194.5" r="2.4" fill="#bfc0c7"/>
+  <rect width="900" height="430" rx="24" fill="url(#bg)"/>
+  <text x="48" y="49" fill="#f5f5f6" font-family="Arial,sans-serif" font-size="20" font-weight="600">LIBRARY + EFFECTS · STACKED &amp; BARS</text>
+  <text x="48" y="72" fill="#85858d" font-family="Arial,sans-serif" font-size="11">THREE COMPACT FILLED GLYPH PAIRINGS · SAME VISUAL WEIGHT</text>
+  <text x="48" y="111" fill="#bfc0c7" font-family="Arial,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">LIBRARY</text>
+  <text x="488" y="111" fill="#bfc0c7" font-family="Arial,sans-serif" font-size="11" font-weight="700" letter-spacing="1.2">EFFECTS</text>
+  <g font-family="Arial,sans-serif">
+    <rect x="40" y="128" width="400" height="76" rx="15" fill="#202025"/><rect x="460" y="128" width="400" height="76" rx="15" fill="#202025"/>
+    <rect x="40" y="214" width="400" height="76" rx="15" fill="#202025"/><rect x="460" y="214" width="400" height="76" rx="15" fill="#202025"/>
+    <rect x="40" y="300" width="400" height="76" rx="15" fill="#202025"/><rect x="460" y="300" width="400" height="76" rx="15" fill="#202025"/>
+    <!-- A: staggered album tiles -->
+    <g transform="translate(76 147) scale(1.65)">
+      <rect x="1" y="4" width="12" height="15" rx="3" fill="#94969e"/><rect x="8" y="1" width="13" height="17" rx="3.5" fill="#d1d2d7"/><circle cx="14.5" cy="9.5" r="3" fill="#202025"/><circle cx="14.5" cy="9.5" r="1" fill="url(#mint)"/>
+    </g>
+    <text x="126" y="175" fill="#ececef" font-size="13" font-weight="600">Stacked sleeves</text><text x="126" y="191" fill="#8f8f97" font-size="10">offset layers, clear album cue</text>
+    <!-- A: three rounded bars with varied heights -->
+    <g transform="translate(500 148) scale(1.7)" fill="#c8c9ce"><rect x="2" y="9" width="4" height="8" rx="2"/><rect x="9" y="4" width="4" height="16" rx="2"/><rect x="16" y="1" width="4" height="21" rx="2"/><rect x="23" y="7" width="4" height="11" rx="2"/></g>
+    <text x="555" y="175" fill="#ececef" font-size="13" font-weight="600">Equalizer</text><text x="555" y="191" fill="#8f8f97" font-size="10">four soft vertical bars</text>
+    <!-- B: three offset stacked cards -->
+    <g transform="translate(76 233) scale(1.65)"><rect x="3" y="2" width="16" height="13" rx="3" fill="#858790"/><rect x="2" y="6" width="18" height="13" rx="3" fill="#aeb0b7"/><rect x="1" y="10" width="20" height="13" rx="3.2" fill="#d1d2d7"/><path d="M5 14h6v5H5z" fill="url(#mint)"/></g>
+    <text x="126" y="261" fill="#ececef" font-size="13" font-weight="600">Layered collection</text><text x="126" y="277" fill="#8f8f97" font-size="10">three overlapping rounded cards</text>
+    <!-- B: grouped bars with a gently stepped profile -->
+    <g transform="translate(500 234) scale(1.7)" fill="#c8c9ce"><rect x="2" y="2" width="5" height="20" rx="2.5"/><rect x="10" y="7" width="5" height="15" rx="2.5"/><rect x="18" y="4" width="5" height="18" rx="2.5"/><rect x="26" y="11" width="5" height="11" rx="2.5"/></g>
+    <text x="555" y="261" fill="#ececef" font-size="13" font-weight="600">Sound bars</text><text x="555" y="277" fill="#8f8f97" font-size="10">balanced, compact waveform bars</text>
+    <!-- C: stacked records, kept rectangular/soft-cornered -->
+    <g transform="translate(76 319) scale(1.65)"><rect x="3" y="2" width="17" height="17" rx="4" fill="#9698a0"/><rect x="1" y="6" width="19" height="17" rx="4" fill="#d1d2d7"/><circle cx="10.5" cy="14.5" r="4.2" fill="#202025"/><circle cx="10.5" cy="14.5" r="1.4" fill="url(#mint)"/></g>
+    <text x="126" y="347" fill="#ececef" font-size="13" font-weight="600">Record stack</text><text x="126" y="363" fill="#8f8f97" font-size="10">soft square sleeves with center label</text>
+    <!-- C: three pairs of soft horizontal mixer bars -->
+    <g transform="translate(500 321) scale(1.7)"><rect x="1" y="3" width="28" height="4" rx="2" fill="#777982"/><rect x="1" y="11" width="28" height="4" rx="2" fill="#777982"/><rect x="1" y="19" width="28" height="4" rx="2" fill="#777982"/><rect x="7" y="3" width="10" height="4" rx="2" fill="#d1d2d7"/><rect x="17" y="11" width="9" height="4" rx="2" fill="#d1d2d7"/><rect x="4" y="19" width="12" height="4" rx="2" fill="#d1d2d7"/></g>
+    <text x="555" y="347" fill="#ececef" font-size="13" font-weight="600">Mixer bars</text><text x="555" y="363" fill="#8f8f97" font-size="10">three horizontal effect controls</text>
   </g>
-  <text x="350" y="270" text-anchor="middle" fill="#b0b0b8" font-family="Inter,Arial,sans-serif" font-size="12">Library</text>
-
-  <!-- Search: bold filled lens ring and solid handle -->
-  <circle cx="534" cy="181" r="21" fill="#bfc0c7"/>
-  <circle cx="534" cy="181" r="11.5" fill="#202025"/>
-  <path d="m549 196 20 20a3.5 3.5 0 0 1-5 5l-20-20z" fill="#bfc0c7"/>
-  <text x="540" y="270" text-anchor="middle" fill="#b0b0b8" font-family="Inter,Arial,sans-serif" font-size="12">Search</text>
-
-  <!-- Effects: filled fader rails with substantial rounded knobs -->
-  <g fill="#bfc0c7">
-    <rect x="699" y="163" width="7" height="58" rx="3.5"/><rect x="720" y="153" width="7" height="68" rx="3.5"/><rect x="741" y="163" width="7" height="58" rx="3.5"/>
-    <rect x="692" y="174" width="21" height="14" rx="7" fill="#202025"/><rect x="713" y="192" width="21" height="14" rx="7" fill="#202025"/><rect x="734" y="171" width="21" height="14" rx="7" fill="#202025"/>
-    <circle cx="702.5" cy="181" r="5.2"/><circle cx="723.5" cy="199" r="5.2"/><circle cx="744.5" cy="178" r="5.2"/>
-  </g>
-  <text x="723" y="270" text-anchor="middle" fill="#b0b0b8" font-family="Inter,Arial,sans-serif" font-size="12">Effects</text>
-
-  <text x="48" y="344" fill="#85858d" font-family="Inter,Arial,sans-serif" font-size="11">All four are filled silhouettes; Home is selected with tint only. App code is unchanged.</text>
+  <text x="48" y="407" fill="#777780" font-family="Arial,sans-serif" font-size="10">Home and Search stay as approved. Choose one Library + Effects pairing.</text>
 </svg>
