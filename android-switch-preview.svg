@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="370" viewBox="0 0 820 370">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#19191d"/><stop offset="1" stop-color="#09090b"/></linearGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#55e58b"/><stop offset="1" stop-color="#2abb68"/></linearGradient>
+    <linearGradient id="thumb" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e7e8eb"/></linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".4"/></filter>
+  </defs>
+  <rect width="820" height="370" rx="26" fill="url(#bg)"/>
+  <text x="52" y="57" fill="#fff" font-family="Inter,Arial,sans-serif" font-size="23" font-weight="700">ANDROID-STYLE SWITCH CONCEPT</text>
+  <text x="52" y="84" fill="#898991" font-family="Inter,Arial,sans-serif" font-size="12">Material-inspired track and thumb, keeping your mint accent</text>
+  <rect x="52" y="112" width="716" height="195" rx="20" fill="#141417" stroke="#303036"/>
+
+  <text x="92" y="157" fill="#d8d8dc" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="600">OFF</text>
+  <!-- Material-style outlined track and small thumb -->
+  <rect x="92" y="177" width="64" height="36" rx="18" fill="#1a1a1d" stroke="#777982" stroke-width="2"/>
+  <circle cx="110" cy="195" r="8" fill="#aeb0b7" filter="url(#shadow)"/>
+  <text x="223" y="157" fill="#72e99b" font-family="Inter,Arial,sans-serif" font-size="12" font-weight="600">ON</text>
+  <!-- Active track expands around the checked thumb; small check mark in thumb -->
+  <rect x="223" y="177" width="64" height="36" rx="18" fill="url(#mint)"/>
+  <circle cx="269" cy="195" r="14" fill="url(#thumb)" filter="url(#shadow)"/>
+  <path d="M263 195l4 4 8-9" fill="none" stroke="#239c59" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <path d="M359 145v130" stroke="#303036"/>
+  <text x="394" y="158" fill="#f1f1f3" font-family="Inter,Arial,sans-serif" font-size="13" font-weight="600">What changes from the iOS version</text>
+  <circle cx="399" cy="190" r="3" fill="#60df91"/><text x="412" y="194" fill="#a5a5ad" font-family="Inter,Arial,sans-serif" font-size="12">Slimmer, outlined OFF track</text>
+  <circle cx="399" cy="219" r="3" fill="#60df91"/><text x="412" y="223" fill="#a5a5ad" font-family="Inter,Arial,sans-serif" font-size="12">Thumb grows when ON and carries a check</text>
+  <circle cx="399" cy="248" r="3" fill="#60df91"/><text x="412" y="252" fill="#a5a5ad" font-family="Inter,Arial,sans-serif" font-size="12">No stretched press animation in this concept</text>
+  <text x="52" y="339" fill="#696970" font-family="Inter,Arial,sans-serif" font-size="10">Visual concept only · current app switch remains on the approved iOS-style dimensions and motion.</text>
+</svg>

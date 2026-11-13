@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized Modern Musx Waveform Logo -->
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M28,64 C28,67 25,69 22,69 C19,69 16,67 16,64 L16,44 C16,41 19,39 22,39 C25,39 28,41 28,44 Z"/>
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M44,76 C44,79 41,81 38,81 C35,81 32,79 32,76 L32,32 C32,29 35,27 38,27 C41,27 44,29 44,32 Z"/>
+    <path
+        android:fillColor="#FFA000"
+        android:pathData="M60,86 C60,89 57,91 54,91 C51,91 48,89 48,86 L48,22 C48,19 51,17 54,17 C57,17 60,19 60,22 Z"/>
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M76,76 C76,79 73,81 70,81 C67,81 64,79 64,76 L64,32 C64,29 67,27 70,27 C73,27 76,29 76,32 Z"/>
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M92,64 C92,67 89,69 86,69 C83,69 80,67 80,64 L80,44 C80,41 83,39 86,39 C89,39 92,41 92,44 Z"/>
+</vector>
