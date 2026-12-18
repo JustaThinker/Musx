@@ -1,24 +1,29 @@
 package com.musx.player
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-import com.musx.player.data.repository.PreferencesRepository
-import com.musx.player.data.repository.YouTubeRepository
-import com.musx.player.playback.PlayerManager
+import com.musx.player.data.model.PendingShare
+import com.musx.player.data.model.ShareLinks
+import com.musx.player.di.MusxGraph
 import com.musx.player.ui.AppUi
+import com.musx.player.ui.LocalViewModelFactory
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var preferencesRepository: PreferencesRepository
-    private lateinit var youTubeRepository: YouTubeRepository
-    private lateinit var playerManager: PlayerManager
+    /**
+     * Owned by [App], not by this Activity, so it survives configuration
+     * changes and is shared with every ViewModel.
+     */
+    private lateinit var graph: MusxGraph
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -28,19 +33,41 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        preferencesRepository = PreferencesRepository(this)
-        youTubeRepository = YouTubeRepository()
-        playerManager = PlayerManager(this, preferencesRepository, youTubeRepository)
+        graph = (application as App).graph
 
+        handleSharedTrack(intent)
         checkAndRequestPermissions()
 
         setContent {
-            AppUi(
-                youTubeRepository = youTubeRepository,
-                preferencesRepository = preferencesRepository,
-                playerManager = playerManager
-            )
+            CompositionLocalProvider(
+                LocalViewModelFactory provides graph.viewModelFactory
+            ) {
+                AppUi(
+                    youTubeRepository = graph.youTube,
+                    preferencesRepository = graph.preferences,
+                    playerManager = graph.player,
+                )
+            }
         }
+    }
+
+    /**
+     * `launchMode="singleTop"` means an already-running Musx receives the link
+     * here instead of in [onCreate].
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSharedTrack(intent)
+    }
+
+    /**
+     * Picks up `musx://track/<videoId>`. Only this app registers that scheme, so
+     * a shared link always lands here rather than in a browser.
+     */
+    private fun handleSharedTrack(intent: Intent?) {
+        val uri = intent?.data ?: return
+        ShareLinks.videoIdFrom(uri)?.let(PendingShare::offer)
     }
 
     private fun checkAndRequestPermissions() {
@@ -55,10 +82,5 @@ class MainActivity : ComponentActivity() {
         if (permissionsToRequest.isNotEmpty()) {
             permissionLauncher.launch(permissionsToRequest.toTypedArray())
         }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        playerManager.release()
     }
 }

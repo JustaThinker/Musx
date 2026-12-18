@@ -33,6 +33,20 @@ class ContinuousCornerShape(
     constructor(size: Dp, smoothing: Float = GLASS_CORNER_SMOOTHING) :
         this(CornerSize(size), CornerSize(size), CornerSize(size), CornerSize(size), smoothing)
 
+    constructor(
+        topStart: Dp,
+        topEnd: Dp,
+        bottomEnd: Dp,
+        bottomStart: Dp,
+        smoothing: Float = GLASS_CORNER_SMOOTHING,
+    ) : this(
+        CornerSize(topStart),
+        CornerSize(topEnd),
+        CornerSize(bottomEnd),
+        CornerSize(bottomStart),
+        smoothing,
+    )
+
     constructor(percent: Int, smoothing: Float = GLASS_CORNER_SMOOTHING) :
         this(CornerSize(percent), CornerSize(percent), CornerSize(percent), CornerSize(percent), smoothing)
 

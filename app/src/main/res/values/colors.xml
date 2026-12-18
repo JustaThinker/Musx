@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_on_tertiary_container">#FFFFFFFF</color>
+    <color name="widget_on_primary_container">#FFFFFFFF</color>
+    <color name="widget_play_button_low_icon">#FFFFFFFF</color>
+    <color name="widget_text_primary">#FFFFFFFF</color>
+</resources>

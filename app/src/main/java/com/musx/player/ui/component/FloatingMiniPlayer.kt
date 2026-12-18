@@ -1,54 +1,77 @@
 package com.musx.player.ui.component
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.musx.player.data.model.Song
 import com.musx.player.ui.theme.MusxTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -66,6 +89,7 @@ fun FloatingMiniPlayer(
     isBuffering: Boolean,
     progress: Float,
     isInline: Boolean,
+    compactChrome: Boolean = false,
     contentColor: Color = Color.Unspecified,
     onPlayPauseClick: () -> Unit,
     onSkipNextClick: () -> Unit,
@@ -74,18 +98,41 @@ fun FloatingMiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    val viewConfig = LocalViewConfiguration.current
+    val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
+    val sheetMotion = LocalMusxPlayerSheetMotion.current
+    val playerDock = sheetMotion?.dock
+    val currentMotion by rememberUpdatedState(sheetMotion)
+    val currentOnNext by rememberUpdatedState(onSkipNextClick)
+    val currentOnPrevious by rememberUpdatedState(onSkipPreviousClick)
+    val currentOnClick by rememberUpdatedState(onClick)
 
     val offsetXAnimatable = remember { Animatable(0f) }
-    var dragStartTime by remember { mutableLongStateOf(0L) }
-    var totalDragDistance by remember { mutableFloatStateOf(0f) }
-    val animationSpec = remember {
-        spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+    val pullLiftPx = remember { mutableFloatStateOf(0f) }
+    val liftSettle = remember { arrayOfNulls<Job>(1) }
+
+    val pillPlaced = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val artPlaced = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(playerDock) {
+        onDispose {
+            pillPlaced[0]?.let { playerDock?.releaseMiniPill(it) }
+            artPlaced[0]?.let { playerDock?.releaseMiniArt(it) }
+        }
     }
 
-    val artSize = if (isInline) 32.dp else 44.dp
-    val artCornerRadius = if (isInline) 8.dp else 10.dp
-    val controlSize = if (isInline) 32.dp else 40.dp
+    val artSize = when {
+        isInline -> 30.dp
+        compactChrome -> 30.dp
+        else -> 34.dp
+    }
+    val artCornerRadius = 8.dp
+    val controlSize = when {
+        isInline -> 30.dp
+        compactChrome -> 30.dp
+        else -> 34.dp
+    }
+    val skipControlSize = if (compactChrome) 26.dp else controlSize
 
     val resolvedContentColor = if (contentColor.isSpecified) {
         contentColor
@@ -95,62 +142,138 @@ fun FloatingMiniPlayer(
         Color.Black
     }
 
-    // iOS 26 style press response: the whole glass pill grows slightly while touched.
-    val pressInteractionSource = remember { MutableInteractionSource() }
-    val isPressed by pressInteractionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 1.04f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "accessoryPressScale",
-    )
+    // Glasmio InteractiveHighlight + glass drag flex on press.
+    val pressState = rememberGlasmioPressState { if (isInline) 48f else 64f }
+    val playPressState = rememberGlasmioPressState { controlSize.value }
+    val nextPressState = rememberGlasmioPressState { controlSize.value }
 
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                if (sheetMotion?.dragging != true) {
+                    applyGlasmioPressScale(
+                        pressProgress = pressState.pressProgress,
+                        offset = pressState.dragOffset,
+                        liftDp = 3.5f,
+                    )
+                }
+                translationY -= pullLiftPx.floatValue
+            }
+            .onGloballyPositioned { coords ->
+                pillPlaced[0] = coords
+                playerDock?.reportMiniPill(coords, 22.dp)
             }
             .then(modifier)
             .clipToBounds()
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        dragStartTime = System.currentTimeMillis()
-                        totalDragDistance = 0f
-                    },
-                    onDragCancel = {
-                        coroutineScope.launch { offsetXAnimatable.animateTo(0f, animationSpec) }
-                    },
-                    onHorizontalDrag = { _, dragAmount ->
-                        val adjustedDragAmount =
-                            if (layoutDirection == LayoutDirection.Rtl) -dragAmount else dragAmount
-                        totalDragDistance += abs(adjustedDragAmount)
-                        coroutineScope.launch {
-                            offsetXAnimatable.snapTo(offsetXAnimatable.value + adjustedDragAmount)
+            .drawWithContent {
+                drawContent()
+                val glow = pressState.glowProgress
+                if (glow > 0.002f && sheetMotion?.dragging != true) {
+                    val alpha = (glow * 0.16f * (1f - pressState.dissipationProgress * 0.45f)).coerceIn(0f, 1f)
+                    val radius = (size.maxDimension * (0.65f + 0.3f * pressState.dissipationProgress)).coerceAtLeast(1f)
+                    drawRect(
+                        Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = alpha), Color.Transparent),
+                            center = pressState.highlightPosition,
+                            radius = radius,
+                        ),
+                    )
+                }
+            }
+            .pointerInput(layoutDirection, viewConfig) {
+                val trackThreshold = 60.dp.toPx()
+                val liftEase = 72.dp.toPx()
+                val maxVelocity = viewConfig.maximumFlingVelocity
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    pressState.startPress(down.position)
+                    val pointer = down.id
+                    var start: PointerInputChange? = null
+                    var vertical = false
+                    try {
+                        while (start == null) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointer }
+                                ?: return@awaitEachGesture
+                            if (!change.pressed || change.isConsumed) return@awaitEachGesture
+                            pressState.updatePosition(change.position)
+                            val moved = change.position - down.position
+                            if (moved.getDistance() < viewConfig.touchSlop) continue
+                            vertical = moved.y < 0f && abs(moved.x) < -moved.y * 1.5f
+                            if (!vertical && abs(moved.x) < abs(moved.y)) return@awaitEachGesture
+                            if (vertical && currentMotion == null) return@awaitEachGesture
+                            change.consume()
+                            start = change
                         }
-                    },
-                    onDragEnd = {
-                        val dragDuration = System.currentTimeMillis() - dragStartTime
-                        val velocity = if (dragDuration > 0) totalDragDistance / dragDuration else 0f
-                        val currentOffset = offsetXAnimatable.value
-                        val minDistanceThreshold = 60f
-                        val velocityThreshold = 2.5f
+                        val slopped = start
 
-                        val shouldChangeSong =
-                            (abs(currentOffset) > minDistanceThreshold && velocity > velocityThreshold) ||
-                                (abs(currentOffset) > 120f)
+                        if (!vertical) {
+                            val rtlSign = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+                            var dragged = (slopped.position.x - down.position.x) * rtlSign
+                            val tracker = VelocityTracker()
+                            tracker.addPointerInputChange(down)
+                            tracker.addPointerInputChange(slopped)
+                            coroutineScope.launch { offsetXAnimatable.snapTo(dragged) }
 
-                        if (shouldChangeSong) {
-                            if (currentOffset > 0) {
-                                onSkipPreviousClick()
-                            } else {
-                                onSkipNextClick()
+                            val finished = drag(pointer) { change ->
+                                val rawDelta = change.positionChange().x
+                                change.consume()
+                                pressState.updatePosition(change.position)
+                                tracker.addPointerInputChange(change)
+                                dragged += rawDelta * rtlSign
+                                coroutineScope.launch { offsetXAnimatable.snapTo(dragged) }
                             }
+
+                            if (finished) {
+                                val velX = abs(tracker.calculateVelocity().x)
+                                val shouldSkip = (abs(dragged) > trackThreshold * 0.6f && velX > 650f) ||
+                                    abs(dragged) >= trackThreshold
+                                if (shouldSkip) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (dragged > 0f) currentOnPrevious() else currentOnNext()
+                                }
+                            }
+                            coroutineScope.launch {
+                                offsetXAnimatable.animateTo(0f, GlasmioControlMotion.TabRestingCenterSpring)
+                            }
+                            return@awaitEachGesture
                         }
-                        coroutineScope.launch { offsetXAnimatable.animateTo(0f, animationSpec) }
-                    },
-                )
+
+                        val motion = currentMotion ?: return@awaitEachGesture
+                        liftSettle[0]?.cancel()
+                        val tracker = VelocityTracker()
+                        tracker.addPointerInputChange(down)
+                        tracker.addPointerInputChange(slopped)
+                        motion.startDrag()
+                        motion.dragBy(slopped.position.y - down.position.y)
+                        var pulled = 0f
+                        val finished = drag(pointer) { change ->
+                            val deltaY = change.positionChange().y
+                            change.consume()
+                            tracker.addPointerInputChange(change)
+                            pulled = (pulled - deltaY).coerceAtLeast(0f)
+                            motion.dragBy(deltaY)
+                            pullLiftPx.floatValue = GlasmioControlMotion.rubberBand(pulled, liftEase * 0.55f)
+                        }
+                        val velY = if (finished) {
+                            tracker.calculateVelocity().y.coerceIn(-maxVelocity, maxVelocity)
+                        } else {
+                            0f
+                        }
+                        motion.releaseDrag(velY)
+                        val fromLift = pullLiftPx.floatValue
+                        liftSettle[0] = coroutineScope.launch {
+                            animate(
+                                initialValue = fromLift,
+                                targetValue = 0f,
+                                animationSpec = GlasmioControlMotion.sheetSpring(highSpeed = false),
+                            ) { value, _ -> pullLiftPx.floatValue = value }
+                        }
+                    } finally {
+                        pressState.endPress()
+                    }
+                }
             }
     ) {
         Row(
@@ -159,82 +282,118 @@ fun FloatingMiniPlayer(
                 .fillMaxWidth()
                 .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
                 .clickable(
-                    interactionSource = pressInteractionSource,
+                    interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {
-                        if (abs(offsetXAnimatable.value) < 10f && totalDragDistance < 15f) {
-                            onClick()
+                        if (abs(offsetXAnimatable.value) < 30f && sheetMotion?.dragging != true) {
+                            currentOnClick()
                         }
                     },
                 )
                 .padding(
-                    horizontal = if (isInline) 8.dp else 12.dp,
-                    vertical = if (isInline) 4.dp else 6.dp,
+                    start = if (isInline || compactChrome) 8.dp else 12.dp,
+                    end = when {
+                        isInline -> 8.dp
+                        compactChrome -> 6.dp
+                        else -> 12.dp
+                    },
+                    top = if (isInline || compactChrome) 4.dp else 6.dp,
+                    bottom = if (isInline || compactChrome) 4.dp else 6.dp,
                 ),
         ) {
-            val artShape = ContinuousCornerShape(artCornerRadius)
-            Box(
-                modifier = Modifier
-                    .size(artSize)
-                    .clip(artShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!song.artworkUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = song.artworkUrl,
-                        contentDescription = song.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(artSize)
-                    )
-                } else {
-                    CoverPlaceholder(modifier = Modifier.size(artSize))
-                }
-            }
+            AnimatedContent(
+                targetState = song,
+                contentKey = { it.id },
+                transitionSpec = { musxPageCrossfade(enterMs = 200, exitMs = 150) },
+                label = "miniPlayerTrackCrossfade",
+                modifier = Modifier.weight(1f),
+            ) { displayedSong ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val artShape = ContinuousCornerShape(artCornerRadius)
+                    Box(
+                        modifier = Modifier
+                            .size(artSize)
+                            .onGloballyPositioned { coords ->
+                                artPlaced[0] = coords
+                                playerDock?.reportMiniArt(coords, artCornerRadius)
+                            }
+                            .graphicsLayer {
+                                alpha = if (sheetMotion?.isMiniArtHidden == true) 0f else 1f
+                            }
+                            .clip(artShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!displayedSong.artworkUrl.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = displayedSong.artworkUrl,
+                                contentDescription = displayedSong.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(artSize)
+                            )
+                        } else {
+                            CoverPlaceholder(modifier = Modifier.size(artSize))
+                        }
+                    }
 
-            Spacer(Modifier.width(if (isInline) 8.dp else 12.dp))
+                    Spacer(Modifier.width(if (isInline || compactChrome) 8.dp else 12.dp))
 
-            if (isInline) {
-                BasicText(
-                    text = song.title,
-                    style = TextStyle(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = resolvedContentColor
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                Column(modifier = Modifier.weight(1f)) {
-                    BasicText(
-                        text = song.title,
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = resolvedContentColor
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    BasicText(
-                        text = song.artist,
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = resolvedContentColor.copy(alpha = 0.68f)
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    val textAlpha = sheetMotion?.miniContentAlpha ?: 1f
+                    if (isInline) {
+                        BasicText(
+                            text = displayedSong.title,
+                            style = MusxTheme.typography.bodyMedium.copy(
+                                color = resolvedContentColor
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .graphicsLayer { alpha = textAlpha },
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .graphicsLayer { alpha = textAlpha },
+                        ) {
+                            BasicText(
+                                text = displayedSong.title,
+                                style = MusxTheme.typography.rowTitle.copy(
+                                    color = resolvedContentColor
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            BasicText(
+                                text = displayedSong.artist,
+                                style = MusxTheme.typography.bodyMedium.copy(
+                                    color = resolvedContentColor.copy(alpha = 0.68f)
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
 
             // Play / Pause Icon Button
+            val buttonsAlpha = sheetMotion?.miniContentAlpha ?: 1f
+            val liquidGlassEnabled = LocalLiquidGlass.current
             Box(
                 modifier = Modifier
                     .size(controlSize)
-                    .clip(RoundedCornerShape(percent = 50))
+                    .graphicsLayer { alpha = buttonsAlpha }
+                    .glasmioPressFeedback(
+                        state = playPressState,
+                        liftDp = 3f,
+                        glowMaxAlpha = if (liquidGlassEnabled) 0.30f else 0.20f,
+                        shape = CircleShape,
+                    )
+                    .clip(CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -242,39 +401,88 @@ fun FloatingMiniPlayer(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                if (isPlaying) {
-                    MusxIconPause(
-                        size = if (isInline) 18.dp else 22.dp,
+                // The play/pause vectors fill ~51% of their 960 viewport, the skip
+                // vectors ~59%, so equal boxes drew the play glyph smaller than skip
+                // next. Each box is now sized for the same drawn height (~12.4 dp).
+                val glyphSize = if (isInline || compactChrome) 20.dp else 24.dp
+                val spinnerSize = if (isInline || compactChrome) 13.dp else 15.dp
+                when {
+                    isBuffering -> BufferingSpinner(
+                        color = resolvedContentColor,
+                        modifier = Modifier.size(spinnerSize)
+                    )
+                    isPlaying -> MusxIconApplePause(
+                        size = glyphSize,
                         tint = resolvedContentColor
                     )
-                } else {
-                    MusxIconPlay(
-                        size = if (isInline) 18.dp else 22.dp,
+                    else -> MusxIconApplePlay(
+                        size = glyphSize,
                         tint = resolvedContentColor
                     )
                 }
             }
 
             if (!isInline) {
-                Spacer(Modifier.width(2.dp))
+                if (!compactChrome) Spacer(Modifier.width(2.dp))
                 // Skip Next Icon Button
                 Box(
                     modifier = Modifier
-                        .size(controlSize)
-                        .clip(RoundedCornerShape(percent = 50))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onSkipNextClick
-                    ),
+                        .size(skipControlSize)
+                        .graphicsLayer { alpha = buttonsAlpha }
+                        .glasmioPressFeedback(
+                            state = nextPressState,
+                            liftDp = 3f,
+                            glowMaxAlpha = if (liquidGlassEnabled) 0.30f else 0.20f,
+                            shape = CircleShape,
+                        )
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onSkipNextClick
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    MusxIconSkipNext(
-                        size = 22.dp,
+                    // 21 dp draws the skip glyph at the same height as the 24 dp
+                    // play/pause box, so the two controls read as one pair.
+                    MusxIconAppleSkipNext(
+                        size = if (compactChrome) 18.dp else 21.dp,
                         tint = resolvedContentColor
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+fun BufferingSpinner(
+    color: Color,
+    modifier: Modifier = Modifier,
+    strokeWidth: Dp = 2.dp,
+) {
+    val transition = rememberInfiniteTransition(label = "buffering_spin")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "angle",
+    )
+
+    Canvas(modifier = modifier.rotate(angle)) {
+        val stroke = strokeWidth.toPx()
+        val inset = stroke / 2f
+        drawArc(
+            color = color,
+            startAngle = 0f,
+            sweepAngle = 270f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - stroke, size.height - stroke),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
     }
 }

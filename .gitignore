@@ -7,3 +7,8 @@ local.properties
 *.iml
 .DS_Store
 Thumbs.db
+.agents/
+app/release/
+graphify-out/
+docs/
+skills-lock.json

@@ -28,20 +28,57 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import com.musx.player.ui.component.MusxSheetEasing
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
+import io.github.neoruaa.glasmio.glass.render.drawBackdrop
+import io.github.neoruaa.glasmio.glass.render.effects.lens
+import io.github.neoruaa.glasmio.glass.render.effects.vibrancy
+import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
+import com.musx.player.ui.component.GlasmioControlMotion
+import com.musx.player.ui.component.LocalLiquidBackdrop
+import com.musx.player.ui.component.LocalLiquidGlass
+import com.musx.player.ui.component.awaitHorizontalControlGesture
+import com.musx.player.ui.component.glasmioPressFeedback
+import com.musx.player.ui.component.rememberGlasmioPressState
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,14 +105,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.BoundsTransform
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,6 +126,16 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+private val DefaultTabBarContentModifier: @Composable () -> Modifier = { Modifier }
+
+private val TabBarBoundsTransform = BoundsTransform { _, _ ->
+  spring(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = 340f,
+    visibilityThreshold = Rect.VisibilityThreshold,
+  )
+}
 
 /**
  * A floating tab bar that can transition between inline and expanded states.
@@ -120,7 +162,7 @@ fun FloatingTabBar(
   isInline: Boolean,
   selectedTabKey: Any?,
   modifier: Modifier = Modifier,
-  tabBarContentModifier: Modifier = Modifier,
+  tabBarContentModifier: @Composable () -> Modifier = DefaultTabBarContentModifier,
   inlineAccessory:
     (@Composable
     SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)? =
@@ -172,9 +214,7 @@ fun FloatingTabBar(
  * @param shapes the shapes used by the tab bar components
  * @param sizes the sizes and spacing used by the tab bar components
  * @param elevations the elevation values used by the tab bar components
- * @param tabBarContentModifier modifier applied to the tab bar sections containing the grouped tabs
- *   and standalone tab. It is applied after the default styling (background, shadow, clip) but
- *   before any content padding.
+ * @param tabBarContentModifier factory for the modifier applied to each tab bar surface.
  * @param inlineAccessory the accessory composable that appears in inline state (e.g., compact media
  *   player)
  * @param expandedAccessory the accessory composable that appears in expanded state (e.g., full
@@ -187,7 +227,9 @@ fun FloatingTabBar(
   selectedTabKey: Any?,
   scrollConnection: FloatingTabBarScrollConnection,
   modifier: Modifier = Modifier,
-  tabBarContentModifier: Modifier = Modifier,
+  inlineLeadingTabKey: Any? = null,
+  onInlineLeadingClick: (() -> Unit)? = null,
+  tabBarContentModifier: @Composable () -> Modifier = DefaultTabBarContentModifier,
   inlineAccessory:
     (@Composable
     SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)? =
@@ -210,13 +252,19 @@ fun FloatingTabBar(
   SharedTransitionLayout(modifier = modifier) {
     AnimatedContent(
       targetState = scrollConnection.isInline,
-      transitionSpec = { fadeIn() togetherWith fadeOut() },
-      contentAlignment = Alignment.BottomCenter
+      transitionSpec = {
+        fadeIn(tween(durationMillis = 200, easing = MusxSheetEasing)) togetherWith
+          fadeOut(tween(durationMillis = 160, easing = MusxSheetEasing))
+      },
+      contentAlignment = Alignment.BottomCenter,
+      label = "floatingTabBarState",
     ) { isInline ->
       if (isInline) {
         InlineBar(
           scope = scope,
           selectedTabKey = selectedTabKey,
+          inlineLeadingTabKey = inlineLeadingTabKey,
+          onInlineLeadingClick = onInlineLeadingClick,
           accessory = inlineAccessory,
           isAccessoryShared = isAccessoryShared,
           onInlineTabClick = { scrollConnection.expand() },
@@ -298,15 +346,15 @@ class FloatingTabBarScrollConnection(
           // Scrolling down enough - transition to inline mode
           isInline = true
           accumulatedScroll = 0f // Reset after state change
-        } else if (accumulatedScroll >= scrollThresholdPx * 1.6f && isInline) {
-          // Scrolling up requires 1.6x threshold to prevent accidental expansion on small scroll-ups
+        } else if (accumulatedScroll >= scrollThresholdPx * 0.75f && isInline) {
+          // Expanding back on upward scroll responds promptly without leaving user stuck.
           isInline = false
           accumulatedScroll = 0f // Reset after state change
         }
       }
       FloatingTabBarInlineBehavior.OnScrollUp -> {
         // Check if we've scrolled enough to trigger state change
-        if (accumulatedScroll >= scrollThresholdPx * 1.6f && !isInline) {
+        if (accumulatedScroll >= scrollThresholdPx * 0.75f && !isInline) {
           // Scrolling up enough - transition to inline mode
           isInline = true
           accumulatedScroll = 0f // Reset after state change
@@ -330,7 +378,7 @@ class FloatingTabBarScrollConnection(
  *
  * @param initialIsInline Initial state of the tab bar (inline or expanded). Default is false.
  * @param scrollThreshold The minimum scroll distance required to trigger a state change. Default is
- *   90.dp.
+ *   52.dp.
  * @param inlineBehavior Defines when the tab bar should transition to inline state. Default is
  *   [FloatingTabBarInlineBehavior.OnScrollDown].
  * @return A remembered [FloatingTabBarScrollConnection] instance.
@@ -338,7 +386,7 @@ class FloatingTabBarScrollConnection(
 @Composable
 fun rememberFloatingTabBarScrollConnection(
   initialIsInline: Boolean = false,
-  scrollThreshold: Dp = 90.dp,
+  scrollThreshold: Dp = 52.dp,
   inlineBehavior: FloatingTabBarInlineBehavior = FloatingTabBarInlineBehavior.OnScrollDown
 ): FloatingTabBarScrollConnection =
   with(LocalDensity.current) {
@@ -402,6 +450,8 @@ interface FloatingTabBarScope {
 private fun SharedTransitionScope.InlineBar(
   scope: FloatingTabBarScopeImpl,
   selectedTabKey: Any?,
+  inlineLeadingTabKey: Any? = null,
+  onInlineLeadingClick: (() -> Unit)? = null,
   accessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)?,
   isAccessoryShared: Boolean,
   onInlineTabClick: () -> Unit,
@@ -409,10 +459,10 @@ private fun SharedTransitionScope.InlineBar(
   shapes: FloatingTabBarShapes,
   sizes: FloatingTabBarSizes,
   elevations: FloatingTabBarElevations,
-  tabBarContentModifier: Modifier,
+  tabBarContentModifier: @Composable () -> Modifier,
   animatedVisibilityScope: AnimatedVisibilityScope
 ) {
-  val inlineTab = scope.getInlineTab(selectedTabKey)
+  val inlineTab = scope.getInlineTab(inlineLeadingTabKey ?: selectedTabKey)
   val standaloneTab = scope.standaloneTab
   val hasInlineTab = inlineTab != null
 
@@ -424,12 +474,19 @@ private fun SharedTransitionScope.InlineBar(
     modifier =
       Modifier.fillMaxWidth()
         .then(if (accessory == null) Modifier.wrapContentWidth() else Modifier)
-        .height(IntrinsicSize.Max)
+        .then(if (accessory != null) Modifier.height(46.dp) else Modifier.height(IntrinsicSize.Max))
   ) {
     if (hasInlineTab) {
       InlineTab(
         inlineTab = inlineTab,
-        onInlineTabClick = onInlineTabClick,
+        onInlineTabClick = {
+          if (onInlineLeadingClick != null) {
+            onInlineLeadingClick()
+          } else {
+            onInlineTabClick()
+            inlineTab.onClick()
+          }
+        },
         shapes = shapes,
         sizes = sizes,
         colors = colors,
@@ -476,8 +533,10 @@ private fun SharedTransitionScope.InlineTab(
   elevations: FloatingTabBarElevations,
   animatedVisibilityScope: AnimatedVisibilityScope,
   modifier: Modifier,
-  tabBarContentModifier: Modifier
+  tabBarContentModifier: @Composable () -> Modifier
 ) {
+  val pressState = rememberGlasmioPressState { 48f }
+  val liquidGlass = LocalLiquidGlass.current
   Box(
     contentAlignment = Alignment.Center,
     modifier =
@@ -485,16 +544,27 @@ private fun SharedTransitionScope.InlineTab(
         .sharedElement(
           sharedContentState = rememberSharedContentState("tabGroup"),
           animatedVisibilityScope = animatedVisibilityScope,
+          boundsTransform = TabBarBoundsTransform,
           zIndexInOverlay = 1f
         )
-        .shadow(shape = shapes.tabBarShape, elevation = elevations.inlineElevation)
-        .background(color = colors.backgroundColor, shape = shapes.tabBarShape)
-        .clip(shapes.tabBarShape)
-        .then(tabBarContentModifier)
+        .glasmioPressFeedback(
+          state = pressState,
+          liftDp = 4f,
+          glowMaxAlpha = 0.22f,
+          shape = shapes.tabBarShape,
+        )
+        .then(
+          if (!liquidGlass) {
+            Modifier
+              .shadow(shape = shapes.tabBarShape, elevation = elevations.inlineElevation)
+              .background(color = colors.backgroundColor, shape = shapes.tabBarShape)
+              .clip(shapes.tabBarShape)
+          } else Modifier
+        )
+        .then(tabBarContentModifier())
         .clickable(
           onClick = {
             onInlineTabClick()
-            inlineTab.onClick()
           },
           indication = inlineTab.indication?.invoke(),
           interactionSource = remember { MutableInteractionSource() }
@@ -507,6 +577,7 @@ private fun SharedTransitionScope.InlineTab(
           Modifier.sharedElement(
             sharedContentState = rememberSharedContentState("tab#${inlineTab.key}-icon"),
             animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = TabBarBoundsTransform,
             zIndexInOverlay = 1f
           )
         ) {
@@ -527,8 +598,10 @@ private fun SharedTransitionScope.InlineStandaloneTab(
   elevations: FloatingTabBarElevations,
   animatedVisibilityScope: AnimatedVisibilityScope,
   modifier: Modifier,
-  tabBarContentModifier: Modifier
+  tabBarContentModifier: @Composable () -> Modifier
 ) {
+  val pressState = rememberGlasmioPressState { 48f }
+  val liquidGlass = LocalLiquidGlass.current
   Tab(
     icon = standaloneTab.icon,
     title = standaloneTab.title,
@@ -539,12 +612,24 @@ private fun SharedTransitionScope.InlineStandaloneTab(
         .sharedElement(
           sharedContentState = rememberSharedContentState("standaloneTab"),
           animatedVisibilityScope = animatedVisibilityScope,
+          boundsTransform = TabBarBoundsTransform,
           zIndexInOverlay = 1f
         )
-        .shadow(shape = shapes.standaloneTabShape, elevation = elevations.inlineElevation)
-        .background(color = colors.backgroundColor, shape = shapes.standaloneTabShape)
-        .clip(shapes.standaloneTabShape)
-        .then(tabBarContentModifier)
+        .glasmioPressFeedback(
+          state = pressState,
+          liftDp = 4f,
+          glowMaxAlpha = 0.22f,
+          shape = shapes.standaloneTabShape,
+        )
+        .then(
+          if (!liquidGlass) {
+            Modifier
+              .shadow(shape = shapes.standaloneTabShape, elevation = elevations.inlineElevation)
+              .background(color = colors.backgroundColor, shape = shapes.standaloneTabShape)
+              .clip(shapes.standaloneTabShape)
+          } else Modifier
+        )
+        .then(tabBarContentModifier())
         .clickable(
           onClick = standaloneTab.onClick,
           indication = standaloneTab.indication?.invoke(),
@@ -570,7 +655,8 @@ private fun SharedTransitionScope.InlineAccessory(
           if (isAccessoryShared) {
             Modifier.sharedElement(
               sharedContentState = rememberSharedContentState("accessory"),
-              animatedVisibilityScope = animatedVisibilityScope
+              animatedVisibilityScope = animatedVisibilityScope,
+              boundsTransform = TabBarBoundsTransform,
             )
           } else {
             Modifier.animateEnterExitAccessory(
@@ -580,11 +666,17 @@ private fun SharedTransitionScope.InlineAccessory(
           }
         )
     ) {
+      val liquidGlass = LocalLiquidGlass.current
       accessory(
         Modifier.fillMaxSize()
-          .shadow(shape = shapes.accessoryShape, elevation = elevations.inlineElevation)
-          .background(color = colors.accessoryBackgroundColor, shapes.accessoryShape)
-          .clip(shapes.accessoryShape),
+          .then(
+            if (!liquidGlass) {
+              Modifier
+                .shadow(shape = shapes.accessoryShape, elevation = elevations.inlineElevation)
+                .background(color = colors.accessoryBackgroundColor, shapes.accessoryShape)
+                .clip(shapes.accessoryShape)
+            } else Modifier
+          ),
         animatedVisibilityScope
       )
     }
@@ -601,7 +693,7 @@ private fun SharedTransitionScope.ExpandedBar(
   shapes: FloatingTabBarShapes,
   sizes: FloatingTabBarSizes,
   elevations: FloatingTabBarElevations,
-  tabBarContentModifier: Modifier,
+  tabBarContentModifier: @Composable () -> Modifier,
   animatedVisibilityScope: AnimatedVisibilityScope
 ) {
   val standaloneTab = scope.standaloneTab
@@ -611,7 +703,7 @@ private fun SharedTransitionScope.ExpandedBar(
   // standalone tab are packed together and centered (iOS 26 style).
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(sizes.componentSpacing),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
     modifier = Modifier.fillMaxWidth()
   ) {
     if (accessory != null) {
@@ -622,7 +714,7 @@ private fun SharedTransitionScope.ExpandedBar(
         colors = colors,
         elevations = elevations,
         animatedVisibilityScope = animatedVisibilityScope,
-        modifier = Modifier.fillMaxWidth().height(56.dp)
+        modifier = Modifier.fillMaxWidth().height(52.dp)
       )
     }
 
@@ -680,7 +772,8 @@ private fun SharedTransitionScope.ExpandedAccessory(
         if (isAccessoryShared) {
           Modifier.sharedElement(
             sharedContentState = rememberSharedContentState("accessory"),
-            animatedVisibilityScope = animatedVisibilityScope
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = TabBarBoundsTransform,
           )
         } else {
           Modifier.animateEnterExitAccessory(
@@ -690,10 +783,17 @@ private fun SharedTransitionScope.ExpandedAccessory(
         }
       )
   ) {
+    val liquidGlass = LocalLiquidGlass.current
     accessory(
-      Modifier.shadow(shape = shapes.accessoryShape, elevation = elevations.expandedElevation)
-        .background(color = colors.accessoryBackgroundColor, shapes.accessoryShape)
-        .clip(shapes.accessoryShape),
+      Modifier.fillMaxSize()
+        .then(
+          if (!liquidGlass) {
+            Modifier
+              .shadow(shape = shapes.accessoryShape, elevation = elevations.expandedElevation)
+              .background(color = colors.accessoryBackgroundColor, shapes.accessoryShape)
+              .clip(shapes.accessoryShape)
+          } else Modifier
+        ),
       animatedVisibilityScope
     )
   }
@@ -709,51 +809,74 @@ private fun SharedTransitionScope.ExpandedTabs(
   elevations: FloatingTabBarElevations,
   animatedVisibilityScope: AnimatedVisibilityScope,
   modifier: Modifier,
-  tabBarContentModifier: Modifier
+  tabBarContentModifier: @Composable () -> Modifier
 ) {
   val inlineTab = scope.getInlineTab(selectedTabKey)
-  val tabWidths = remember { mutableStateMapOf<Int, Dp>() }
-  val tabHeights = remember { mutableStateMapOf<Int, Dp>() }
-  val tabOffsets = remember { mutableStateMapOf<Int, Dp>() }
   val density = LocalDensity.current
+  val haptic = LocalHapticFeedback.current
+  val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+  val coroutineScope = rememberCoroutineScope()
+  val tabCount = scope.tabs.size.coerceAtLeast(1)
 
   val selectedIndex = scope.tabs.indexOfFirst { it.key == selectedTabKey }
   val hasSelectedTab = selectedIndex >= 0
   val safeIndex = if (hasSelectedTab) selectedIndex else 0
 
-  val targetWidth = if (hasSelectedTab) (tabWidths[safeIndex] ?: 0.dp) else 0.dp
-  val targetOffset = if (hasSelectedTab) (tabOffsets[safeIndex] ?: 0.dp) else 0.dp
+  var rowSize by remember { mutableStateOf(IntSize.Zero) }
+  val tabWidthPx = if (rowSize.width > 0) rowSize.width.toFloat() / tabCount else 0f
+  val animatedStep = remember { Animatable(safeIndex.toFloat(), 0.001f) }
+  val liftAnim = remember { Animatable(0f, 0.001f) }
+  var hasAnimatedOnce by remember { mutableStateOf(false) }
+  var isDragging by remember { mutableStateOf(false) }
+  var liftStarted by remember { mutableStateOf<TimeMark?>(null) }
+  var releaseJob by remember { mutableStateOf<Job?>(null) }
 
-  // BitChord physics: GlassSpring with 0.72f damping and 320f stiffness
-  val glassSpring = remember { spring<Float>(dampingRatio = 0.72f, stiffness = 320f) }
-  val targetOffsetPx = with(density) { targetOffset.toPx() }
-  val animatedOffsetPx by animateFloatAsState(
-    targetValue = targetOffsetPx,
-    animationSpec = glassSpring,
-    label = "bitchordPillOffset"
-  )
+  val currentTabs by rememberUpdatedState(scope.tabs.toList())
+  val currentSafeIndex by rememberUpdatedState(safeIndex)
 
-  val targetWidthPx = with(density) { targetWidth.toPx() }
-  val animatedWidthPx by animateFloatAsState(
-    targetValue = targetWidthPx,
-    animationSpec = glassSpring,
-    label = "bitchordPillWidth"
-  )
+  fun pressIndicator() {
+    releaseJob?.cancel()
+    releaseJob = null
+    if (liftStarted == null) liftStarted = TimeSource.Monotonic.markNow()
+    coroutineScope.launch { liftAnim.animateTo(1f, GlasmioControlMotion.TabLensLiftSpring) }
+  }
 
-  val indicatorAlpha by animateFloatAsState(
-    targetValue = if (hasSelectedTab && animatedWidthPx > 1f) 1f else 0f,
-    animationSpec = spring(stiffness = Spring.StiffnessMedium),
-    label = "bitchordPillAlpha"
-  )
+  fun releaseIndicator() {
+    val started = liftStarted
+    liftStarted = null
+    releaseJob?.cancel()
+    releaseJob = coroutineScope.launch {
+      while (started != null && started.elapsedNow() < GlasmioControlMotion.MinimumLiftMillis.milliseconds) {
+        withFrameNanos { }
+      }
+      liftAnim.animateTo(0f, GlasmioControlMotion.TabLensLiftSpring)
+    }
+  }
 
-  // BitChord liquid stretch & squash deformation:
-  val STRETCH = 0.16f
-  val SQUASH = 0.5f
-  val lag = if (animatedWidthPx > 0f) {
-    (kotlin.math.abs(targetOffsetPx - animatedOffsetPx) / animatedWidthPx).coerceIn(0f, 1f)
-  } else 0f
+  LaunchedEffect(safeIndex, hasSelectedTab, isDragging) {
+    if (!hasSelectedTab || isDragging) return@LaunchedEffect
+    if (!hasAnimatedOnce) {
+      animatedStep.snapTo(safeIndex.toFloat())
+      hasAnimatedOnce = true
+    } else {
+      animatedStep.animateTo(safeIndex.toFloat(), GlasmioControlMotion.TabRestingCenterSpring)
+    }
+  }
+
+  // Glasmio NavigationTabMotion liquid stretch & lift deformation:
+  val lag = abs(safeIndex - animatedStep.value).coerceIn(0f, 1f)
+  val currentOffsetPx = if (isLtr) {
+    animatedStep.value * tabWidthPx
+  } else {
+    (rowSize.width.toFloat() - tabWidthPx) - animatedStep.value * tabWidthPx
+  }
 
   val pillShape = remember { RoundedCornerShape(percent = 50) }
+  val liquidGlass = LocalLiquidGlass.current
+  val isDarkGlass = io.github.neoruaa.glasmio.core.LocalGlassColors.current.isDark
+  val screenBackdrop = if (liquidGlass) LocalLiquidBackdrop.current else null
+  val lift = liftAnim.value.coerceIn(0f, 1.15f)
+  val useActiveLens = liquidGlass && screenBackdrop != null && (lift > 0.02f || lag > 0.02f)
 
   Box(
     contentAlignment = Alignment.CenterStart,
@@ -762,17 +885,22 @@ private fun SharedTransitionScope.ExpandedTabs(
         .sharedElement(
           sharedContentState = rememberSharedContentState("tabGroup"),
           animatedVisibilityScope = animatedVisibilityScope,
+          boundsTransform = TabBarBoundsTransform,
           zIndexInOverlay = 1f
         )
-        .shadow(shape = shapes.tabBarShape, elevation = elevations.expandedElevation)
-        .background(color = colors.backgroundColor, shape = shapes.tabBarShape)
-        .clip(shapes.tabBarShape)
-        .then(tabBarContentModifier)
+        .then(
+          if (!liquidGlass) {
+            Modifier
+              .shadow(shape = shapes.tabBarShape, elevation = elevations.expandedElevation)
+              .background(color = colors.backgroundColor, shape = shapes.tabBarShape)
+              .clip(shapes.tabBarShape)
+          } else Modifier
+        )
+        .then(tabBarContentModifier())
         .padding(sizes.tabBarContentPadding)
         .fillMaxWidth()
-        .animateContentSize()
   ) {
-    if (indicatorAlpha > 0f) {
+    if (hasSelectedTab && tabWidthPx > 1f) {
       val resolvedIndicatorColor = if (colors.indicatorColor.isSpecified) {
         colors.indicatorColor
       } else {
@@ -780,31 +908,140 @@ private fun SharedTransitionScope.ExpandedTabs(
       }
       Box(
         Modifier
-          .offset(x = with(density) { animatedOffsetPx.toDp() })
-          .width(with(density) { animatedWidthPx.toDp() })
+          .offset(x = with(density) { currentOffsetPx.toDp() })
+          .width(with(density) { tabWidthPx.toDp() })
           .fillMaxHeight()
-          .graphicsLayer {
-            alpha = indicatorAlpha
-            scaleX = 1f + lag * STRETCH
-            scaleY = 1f - lag * STRETCH * SQUASH
-          }
-          .clip(pillShape)
-          .background(resolvedIndicatorColor)
+          .then(
+            if (useActiveLens && screenBackdrop != null) {
+              val activeTintAlpha = if (isDarkGlass) {
+                (resolvedIndicatorColor.alpha + 0.04f).coerceAtMost(0.20f)
+              } else {
+                (resolvedIndicatorColor.alpha + 0.08f).coerceAtMost(0.62f)
+              }
+              Modifier.drawBackdrop(
+                backdrop = screenBackdrop,
+                shape = { pillShape },
+                effects = {
+                  vibrancy()
+                  lens(
+                    refractionHeight = 14.dp.toPx(),
+                    refractionAmount = 22.dp.toPx(),
+                    depthEffect = true,
+                    chromaticAberration = true,
+                  )
+                },
+                highlight = { Highlight.Default.copy(alpha = if (isDarkGlass) 0.72f else 0.90f) },
+                layerBlock = {
+                  scaleX = (1f + 0.05f * lift) * (1f + lag * 0.16f)
+                  scaleY = (1f + 0.08f * lift) * (1f - lag * 0.08f)
+                },
+                onDrawSurface = {
+                  drawRect(resolvedIndicatorColor.copy(alpha = activeTintAlpha))
+                },
+              )
+            } else {
+              Modifier
+                .graphicsLayer {
+                  scaleX = (1f + 0.05f * lift) * (1f + lag * 0.16f)
+                  scaleY = (1f + 0.08f * lift) * (1f - lag * 0.08f)
+                }
+                .clip(pillShape)
+                .background(resolvedIndicatorColor)
+            }
+          )
       )
     }
 
     Row(
       horizontalArrangement = Arrangement.SpaceEvenly,
       verticalAlignment = Alignment.CenterVertically,
-      modifier = Modifier.fillMaxWidth()
+      modifier = Modifier
+        .fillMaxWidth()
+        .onSizeChanged { rowSize = it }
+        .pointerInput(tabCount, isLtr) {
+          fun logicalX(rawX: Float): Float =
+            if (isLtr) rawX else size.width.toFloat() - rawX
+
+          fun indexAt(lx: Float): Int {
+            val count = currentTabs.size.coerceAtLeast(1)
+            val width = (size.width.toFloat() / count).coerceAtLeast(1f)
+            return (lx / width).toInt().coerceIn(0, count - 1)
+          }
+
+          awaitEachGesture {
+            val down = awaitFirstDown()
+            val tabs = currentTabs
+            if (tabs.isEmpty()) return@awaitEachGesture
+            val count = tabs.size
+            val cellWidth = (size.width.toFloat() / count).coerceAtLeast(1f)
+            val downLx = logicalX(down.position.x)
+            val downIdx = indexAt(downLx)
+            val tracksDrag = downIdx == currentSafeIndex
+            var touchAnchor = 0f
+            if (tracksDrag) {
+              touchAnchor = (downLx - (animatedStep.value + 0.5f) * cellWidth)
+                .coerceIn(-cellWidth / 2f, cellWidth / 2f)
+              pressIndicator()
+            }
+
+            try {
+              awaitHorizontalControlGesture(
+                down = down,
+                allowPointerHandoff = false,
+                onTap = { up ->
+                  val targetIdx = indexAt(logicalX(up.position.x))
+                  if (!tracksDrag) pressIndicator()
+                  val targetTab = currentTabs.getOrNull(targetIdx) ?: return@awaitHorizontalControlGesture
+                  if (targetIdx != currentSafeIndex) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  }
+                  targetTab.onClick()
+                },
+                onDrag = if (tracksDrag) {
+                  { _, position, _ ->
+                    isDragging = true
+                    val step = ((logicalX(position.x) - touchAnchor) / cellWidth - 0.5f)
+                      .coerceIn(0f, (count - 1).toFloat())
+                    coroutineScope.launch {
+                      animatedStep.animateTo(step, GlasmioControlMotion.TabTrackingCenterSpring)
+                    }
+                  }
+                } else {
+                  null
+                },
+                onDragEnd = { _, position ->
+                  isDragging = false
+                  val targetIdx = indexAt(logicalX(position.x))
+                  coroutineScope.launch {
+                    animatedStep.animateTo(targetIdx.toFloat(), GlasmioControlMotion.TabRestingCenterSpring)
+                  }
+                  val targetTab = currentTabs.getOrNull(targetIdx)
+                  if (targetTab != null && targetIdx != currentSafeIndex) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    targetTab.onClick()
+                  }
+                },
+              )
+            } finally {
+              isDragging = false
+              if (tracksDrag) {
+                coroutineScope.launch {
+                  animatedStep.animateTo(currentSafeIndex.toFloat(), GlasmioControlMotion.TabRestingCenterSpring)
+                }
+                releaseIndicator()
+              } else if (liftStarted != null) {
+                releaseIndicator()
+              }
+            }
+          }
+        }
     ) {
-      scope.tabs.forEachIndexed { index, tab ->
+      scope.tabs.forEach { tab ->
         val isSelected = (tab.key == selectedTabKey)
-        val iconScale by animateFloatAsState(
-          targetValue = if (isSelected) 1.08f else 1f,
-          animationSpec = glassSpring,
-          label = "bitchordIconScale"
-        )
+        val iconScale = remember { Animatable(if (isSelected) 1.08f else 1f) }
+        LaunchedEffect(isSelected) {
+          iconScale.animateTo(if (isSelected) 1.08f else 1f, GlasmioControlMotion.TabRestingCenterSpring)
+        }
         Tab(
           isSelected = isSelected,
           icon = {
@@ -814,6 +1051,7 @@ private fun SharedTransitionScope.ExpandedTabs(
                   Modifier.sharedElement(
                     sharedContentState = rememberSharedContentState("tab#${tab.key}-icon"),
                     animatedVisibilityScope = animatedVisibilityScope,
+                    boundsTransform = TabBarBoundsTransform,
                     zIndexInOverlay = 1f
                   )
                 } else {
@@ -822,8 +1060,8 @@ private fun SharedTransitionScope.ExpandedTabs(
                     animatedVisibilityScope = animatedVisibilityScope
                   )
                 }).graphicsLayer {
-                  scaleX = iconScale
-                  scaleY = iconScale
+                  scaleX = iconScale.value
+                  scaleY = iconScale.value
                 }
             ) {
               tab.icon()
@@ -843,18 +1081,16 @@ private fun SharedTransitionScope.ExpandedTabs(
           modifier =
             Modifier
               .weight(1f)
-              .onGloballyPositioned { coords ->
-                tabWidths[index] = with(density) { coords.size.width.toDp() }
-                tabHeights[index] = with(density) { coords.size.height.toDp() }
-                tabOffsets[index] = with(density) { coords.positionInParent().x.toDp() }
-              }
               .skipToLookaheadSize()
               .clip(pillShape)
-              .clickable(
-                onClick = tab.onClick,
-                indication = tab.indication?.invoke(),
-                interactionSource = remember { MutableInteractionSource() }
-              )
+              .semantics {
+                role = Role.Tab
+                selected = isSelected
+                onClick {
+                  tab.onClick()
+                  true
+                }
+              }
               .padding(sizes.tabExpandedContentPadding)
         )
       }
@@ -870,8 +1106,10 @@ private fun SharedTransitionScope.ExpandedStandaloneTab(
   elevations: FloatingTabBarElevations,
   animatedVisibilityScope: AnimatedVisibilityScope,
   modifier: Modifier,
-  tabBarContentModifier: Modifier
+  tabBarContentModifier: @Composable () -> Modifier
 ) {
+  val pressState = rememberGlasmioPressState { 54f }
+  val liquidGlass = LocalLiquidGlass.current
   Tab(
     icon = standaloneTab.icon,
     title = standaloneTab.title,
@@ -882,12 +1120,24 @@ private fun SharedTransitionScope.ExpandedStandaloneTab(
         .sharedElement(
           sharedContentState = rememberSharedContentState("standaloneTab"),
           animatedVisibilityScope = animatedVisibilityScope,
+          boundsTransform = TabBarBoundsTransform,
           zIndexInOverlay = 1f
         )
-        .shadow(shape = shapes.standaloneTabShape, elevation = elevations.expandedElevation)
-        .background(color = colors.backgroundColor, shape = shapes.standaloneTabShape)
-        .clip(shapes.standaloneTabShape)
-        .then(tabBarContentModifier)
+        .glasmioPressFeedback(
+          state = pressState,
+          liftDp = 4f,
+          glowMaxAlpha = 0.22f,
+          shape = shapes.standaloneTabShape,
+        )
+        .then(
+          if (!liquidGlass) {
+            Modifier
+              .shadow(shape = shapes.standaloneTabShape, elevation = elevations.expandedElevation)
+              .background(color = colors.backgroundColor, shape = shapes.standaloneTabShape)
+              .clip(shapes.standaloneTabShape)
+          } else Modifier
+        )
+        .then(tabBarContentModifier())
         .clickable(
           onClick = standaloneTab.onClick,
           indication = standaloneTab.indication?.invoke(),
@@ -920,7 +1170,7 @@ private fun Tab(
       modifier = modifier
     ) {
       icon()
-      Spacer(Modifier.height(2.dp))
+      Spacer(Modifier.height(1.dp))
       title()
     }
   }
@@ -984,7 +1234,7 @@ private fun Modifier.animateEnterExitTab(
           }
         }
 
-      val blurRadius = with(LocalDensity.current) { 50.dp.toPx() }
+      val blurRadius = with(LocalDensity.current) { 10.dp.toPx() }
       val animatedBlur by
         transition.animateFloat(
           transitionSpec = {
@@ -1005,7 +1255,8 @@ private fun Modifier.animateEnterExitTab(
 
       graphicsLayer {
         alpha = animatedAlpha
-        renderEffect = BlurEffect(radiusX = animatedBlur, radiusY = animatedBlur)
+        renderEffect =
+          if (animatedBlur > 0.5f) BlurEffect(radiusX = animatedBlur, radiusY = animatedBlur) else null
       }
     }
   }

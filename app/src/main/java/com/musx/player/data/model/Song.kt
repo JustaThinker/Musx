@@ -1,8 +1,11 @@
 package com.musx.player.data.model
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import java.util.Locale
+import java.util.UUID
 
+@Immutable
 data class Song(
     val id: String,
     val title: String,
@@ -13,8 +16,23 @@ data class Song(
     val videoId: String = id,
     val streamUrl: String? = null,
     val isOnline: Boolean = true,
-    val localUri: Uri? = null
+    val localUri: Uri? = null,
+    val queueEntryId: String? = null,
+    val queueTier: QueueTier = QueueTier.CONTEXT,
+    val playbackSource: String? = null,
+    val playbackSourceType: PlaybackSourceType? = null,
+    val playbackSourceId: String? = null,
+    val radioName: String? = null,
+    val isVideo: Boolean = false,
+    val isDownloaded: Boolean = false,
 ) {
+    val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
+
+    fun asQueueEntry(tier: QueueTier): Song = copy(
+        queueTier = tier,
+        queueEntryId = queueEntryId ?: UUID.randomUUID().toString(),
+    )
+
     val formattedDuration: String
         get() {
             if (duration <= 0) return "0:00"

@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Musx"
-include(":app")
+include(":app", ":glasmio-core", ":glasmio-glass", ":glasmio-icons", ":glasmio-ui")
